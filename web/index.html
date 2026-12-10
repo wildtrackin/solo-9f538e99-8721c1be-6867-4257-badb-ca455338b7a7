@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电阻片修调台 · Sheet Trim Console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Crect x='7' y='6' width='5' height='20' fill='%23f2a33c'/%3E%3Crect x='20' y='8' width='5' height='18' fill='%2336c2a5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="dot"></span>
+    <h1>电阻片修调台</h1>
+    <span class="sub">双带深切 · 消融定阻追剪</span>
+  </div>
+  <div class="statusline">
+    <span id="conn" class="pill pill-muted">连接中…</span>
+    <span class="pill" id="statePill">σ = (—, —)</span>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="panel controls">
+    <h2>操作</h2>
+
+    <div class="fieldgrid">
+      <label class="field">
+        <span>带 1 电导率 σ₁</span>
+        <input id="s1" type="number" step="0.001" min="0.05" max="1" value="1">
+      </label>
+      <label class="field">
+        <span>带 2 电导率 σ₂</span>
+        <input id="s2" type="number" step="0.001" min="0.05" max="1" value="1">
+      </label>
+    </div>
+    <div class="hint">仅可减薄：σ ∈ [0.05, 现值]。细格 64×64 峰温 ≤ 0.5 才落存。</div>
+    <div class="row">
+      <button id="btnTrim" class="primary">消融 / 修调</button>
+      <button id="btnReset" class="ghost">重置 (σ=1)</button>
+    </div>
+
+    <hr>
+
+    <div class="fieldgrid">
+      <label class="field">
+        <span>追剪目标 R*</span>
+        <input id="target" type="number" step="0.001" min="1" value="1.75">
+      </label>
+      <div class="field inline">
+        <span>可达上限</span>
+        <output id="maxR" class="mono">—</output>
+      </div>
+    </div>
+    <div class="hint">需 R* &gt; 现值；在细格 R=R* 的可行解中取峰温最小者。</div>
+    <div class="row">
+      <button id="btnChase" class="accent">追剪</button>
+    </div>
+
+    <div id="alert" class="alert hidden" role="status"></div>
+
+    <div class="legend">
+      <div class="legendrow"><span class="swatch phi"></span> φ 电位（左 R → 右 0）</div>
+      <div class="legendrow"><span class="swatch temp"></span> T 温升（-ΔT + 4T = σ|∇φ|²）</div>
+      <div class="legendrow"><span class="swatch band"></span> 带边界</div>
+    </div>
+  </section>
+
+  <section class="panel visuals">
+    <div class="viewtabs">
+      <button class="tab active" data-view="phi">电位 φ</button>
+      <button class="tab" data-view="temp">温升 T</button>
+      <button class="tab" data-view="sigma">电导率 σ</button>
+    </div>
+    <div class="canvases">
+      <figure>
+        <canvas id="cvMain" width="560" height="560"></canvas>
+        <figcaption id="capMain">—</figcaption>
+      </figure>
+      <figure class="side">
+        <canvas id="cvTrace" width="260" height="260"></canvas>
+        <figcaption id="capTrace">中轴剖面</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="panel metrics">
+    <h2>细格 64×64 判定 <span id="mFineTag" class="tag hidden">候选 · 未落存</span></h2>
+    <dl class="kv">
+      <div><dt>R（片电阻）</dt><dd id="mFineR" class="mono">—</dd></div>
+      <div><dt>峰温 T<sub>max</sub></dt><dd id="mFinePeak" class="mono">—</dd></div>
+      <div><dt>峰位 (x, y)</dt><dd id="mFinePos" class="mono">—</dd></div>
+      <div><dt>能量误差 |∫4T−R|</dt><dd id="mFineEnergy" class="mono">—</dd></div>
+    </dl>
+    <h2>粗格 32×32 参考</h2>
+    <dl class="kv">
+      <div><dt>R</dt><dd id="mCoarseR" class="mono">—</dd></div>
+      <div><dt>峰温</dt><dd id="mCoarsePeak" class="mono">—</dd></div>
+    </dl>
+    <h2>规则</h2>
+    <ul class="rules">
+      <li>左 x=0 恒 φ=R，右 x=1 接 0，上下绝缘</li>
+      <li>出流与 1 之差 ≤ 1e-8</li>
+      <li>四边绝热 |-ΔT+4T=σ|∇φ|²|，|∫4T−R| ≤ 1e-7</li>
+      <li>越界 / 无解 / 超温一律拒收并保留原态</li>
+      <li>预算 2 s · 峰值内存 ≤ 64 MiB</li>
+    </ul>
+    <div class="elapsed" id="elapsed">—</div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>σ 初值 1（未写入带内）；带 1 [1/4,3/8]×[0,3/4]，带 2 [5/8,3/4]×[1/4,1]</span>
+</footer>
+
+<div id="busy" class="busy hidden"><div class="spinner"></div><span>计算中…</span></div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+services:
+  console:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sheet-trim-console:latest
+    ports:
+      - "8080:8080"
+    environment:
+      STATE_FILE: /data/state.json
+      GOMEMLIMIT: 48MiB
+    volumes:
+      - console-data:/data
+    # Hard 64 MiB cap on the container; GOMEMLIMIT keeps the runtime well
+    # below it so the allocator never trips the cgroup limit.
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
+
+volumes:
+  console-data:
